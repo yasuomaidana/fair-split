@@ -26,3 +26,7 @@
 - **Half-Even Rounding:** For `round_half_even(numerator, denominator)`, ties where `2 * |remainder| == |denominator|` round toward the nearest even integer.
 - **Exact Sum & Quota Rule:** For `allocate(total, weights, policy)` with `W = ∑ weights > 0`, the returned parts satisfy `∑ parts == total` and every part satisfies `|part_i - total * weight_i / W| < 1`. Any share with `weight_i == 0` receives `0`.
 - **Balance Conservation in Netting:** For zero-sum signed balances across `n` non-zero parties, `netting::settle` produces at most `n - 1` strictly positive transfers (`from != to`) whose application reduces every party's net balance to `0`.
+
+## Further Reading
+
+- [Allocation extensions: ranked tie-break, rate helpers, proportional release](01_allocation_extensions.md) (requirement draft)
