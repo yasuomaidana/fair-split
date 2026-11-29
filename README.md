@@ -119,3 +119,5 @@ See [docs/00_overview.md](docs/00_overview.md) for the mathematical specificatio
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT) at your option.
+
+<!-- ci-scope proof: documentation-only change -->
