@@ -5,6 +5,12 @@ All notable changes to `fair-split` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `allocate_half_even` and `ResidueTarget` (`LargestWeight`, `Index`): rounds each part half-even and gives the whole rounding residue to one chosen share. `allocate` and its results are unchanged.
+- Tests pinning the range of `Rate` (`0..=1_000_000`) and the results of `apply_rate` at and above `10_000`.
+
 ## [0.1.0] - 2026-11-14
 
 ### Added

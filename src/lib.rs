@@ -51,7 +51,7 @@ pub mod rate;
 pub mod round;
 pub mod scale;
 
-pub use allocate::{ResiduePolicy, allocate};
+pub use allocate::{ResiduePolicy, ResidueTarget, allocate, allocate_half_even};
 pub use conserve::check_zero_sum;
 pub use error::{Error, Result};
 pub use rate::{MAX_RATE, RATE_SCALE, Rate, apply_rate};

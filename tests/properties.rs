@@ -2,7 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use fair_split::{ResiduePolicy, allocate, check_zero_sum, netting, round_half_even};
+use fair_split::{
+    ResiduePolicy, ResidueTarget, allocate, allocate_half_even, check_zero_sum, netting,
+    round_half_even,
+};
 use proptest::prelude::*;
 
 fn nonzero_denom() -> impl Strategy<Value = i128> {
@@ -54,6 +57,32 @@ proptest! {
                 // Quota rule: |part - total * weight / weight_sum| < 1
                 let diff = (part as i128) * weight_sum - (total as i128) * (weight as i128);
                 prop_assert!(diff.abs() < weight_sum);
+            }
+        }
+    }
+
+    #[test]
+    fn half_even_allocation_sums_to_total((total, weights, idx) in allocation_case()) {
+        let weight_sum: i128 = weights.iter().map(|&w| w as i128).sum();
+        let largest = weights
+            .iter()
+            .enumerate()
+            .fold(0, |best, (i, &w)| if w > weights[best] { i } else { best });
+        for (target, target_index) in [
+            (ResidueTarget::LargestWeight, largest),
+            (ResidueTarget::Index(idx), idx),
+        ] {
+            let parts = allocate_half_even(total, &weights, target)
+                .map_err(|e| TestCaseError::fail(e.to_string()))?;
+            prop_assert_eq!(parts.len(), weights.len());
+            prop_assert_eq!(parts.iter().map(|&p| p as i128).sum::<i128>(), total as i128);
+
+            // Every share but the target keeps its half-even value: within half a unit.
+            for (i, (&part, &weight)) in parts.iter().zip(&weights).enumerate() {
+                if i != target_index {
+                    let diff = (part as i128) * weight_sum - (total as i128) * (weight as i128);
+                    prop_assert!(diff.abs() * 2 <= weight_sum);
+                }
             }
         }
     }
