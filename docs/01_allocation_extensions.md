@@ -1,0 +1,74 @@
+# Allocation Extensions
+
+## 1. Purpose
+
+This document specifies three small additions for callers that split integer amounts under their own rules: a tie-break order supplied by the caller, basis-point helpers, and proportional release of a total across partial events. No tickets exist for these yet; this is the requirement and its acceptance criteria.
+
+## 2. Assessment of the Current Implementation
+
+1. `allocate(total, weights, policy)` breaks remainder ties by `ResiduePolicy::LargestWeight` or `ResiduePolicy::Index(start)` (`src/allocate.rs`). A caller that must break ties by a stable external key (an ordering that matches neither slice order nor weight) has to permute its inputs and undo the permutation afterwards.
+2. `Rate` applies a signed rate, but there is no basis-point type, no floor mode, and no validator for "weights sum to exactly 10 000".
+3. Releasing a total in proportion to a sequence of partial amounts (the last partial must take the remainder so the released sum equals the total exactly) has to be hand-written by each consumer.
+
+## 3. Requirements
+
+| ID | Priority | Requirement |
+|---|---|---|
+| `ALLOC-1` | high | `ResiduePolicy::Ranked(&[u32])`: remainder units go to the largest remainders; ties resolve by ascending rank |
+| `ALLOC-2` | medium | `Bps` newtype (0–10 000) and `Ppm` newtype (parts per million) with `apply_floor`, `apply_half_even`, and `check_sum_to_whole(&[Bps])` |
+| `ALLOC-3` | medium | `proportional_release(total, base, increments) -> Vec<i64>`: cumulative, exact at completion |
+| `ALLOC-4` | high | Half-even allocation with the whole residue on one share. **Implemented:** `allocate_half_even(total, weights, ResidueTarget) -> Result<Vec<i64>>` |
+
+## 4. Specifications
+
+### ALLOC-1: Caller-ranked tie-break
+
+**Request:** Add a policy variant taking one rank per weight. Among shares with equal remainders, the lower rank receives the unit first. Ranks need not be contiguous; equal ranks fall back to lower index.
+
+**Acceptance criteria:**
+- For any input, parts sum to `total`.
+- Permuting `(weight, rank)` pairs together permutes the output identically (the result does not depend on slice order).
+- A rank slice of the wrong length returns an error; nothing panics.
+- Existing policies are unchanged.
+
+**Tests:** property test for sum and permutation invariance; unit cases for ties; error case.
+
+### ALLOC-2: Basis-point helpers
+
+**Request:** A `Ppm` type for rates that basis points cannot express exactly enough (for example two thirds of 16 %), with the same two application functions. A `Bps` type that rejects values above 10 000, with floor and half-even application to an `i64` amount computed in `i128`, and a validator returning the found sum on failure.
+
+**Acceptance criteria:**
+- `apply_floor(x, bps) <= apply_half_even(x, bps) <= apply_floor(x, bps) + 1` for non-negative `x`.
+- `check_sum_to_whole` accepts exactly the slices summing to 10 000 and reports the actual sum otherwise.
+- Overflow returns an error.
+
+**Note (range of the existing rate type):** the bounded `Bps` type is a new type beside the existing `Rate`. `Rate` keeps its range `0..=MAX_RATE` (`1_000_000` parts per ten thousand, that is up to `100.0x`), and `Rate::new`, `Rate::apply` and `apply_rate` keep their names, signatures and results; other callers apply rates above `10_000`. `tests/rate_range.rs` pins that range and the results of `apply_rate` at and above `10_000`, so an implementation of `ALLOC-2` that narrows `Rate` fails the tests.
+
+### ALLOC-3: Proportional release
+
+**Request:** Given `total` (an amount to release), `base` (the amount against which progress is measured), and a sequence of positive `increments` whose sum is at most `base`, return one released amount per increment such that after increments summing to `s` the cumulative release equals `round_half_even(total * s / base)`, and equals `total` exactly when `s == base`.
+
+**Acceptance criteria:**
+- Cumulative release is monotone and never exceeds `|total|`.
+- When increments sum to `base`, released amounts sum to `total` exactly, for any split of `base`.
+- Increments summing above `base` return an error.
+
+**Tests:** property tests over random splits; unit example: total 1600, base 11600, increments 5800 + 5800 → 800 + 800; increments 1 + 11599 → 0 + 1600.
+
+### ALLOC-4: Half-even allocation with the whole residue on one share
+
+**Status:** implemented as `allocate_half_even(total, weights, target)` with `ResidueTarget::{LargestWeight, Index(usize)}` (`src/allocate.rs`).
+
+**Request:** Some callers must split a total so that every share but one is its exact proportional amount rounded half-even, and the one share (chosen by index, or the largest weight with the lowest index on ties) absorbs the whole rounding residue, so that the parts sum to the total. This is a different rule from `allocate`, which hands out the residue one unit at a time by largest remainder; a tie-break policy for `allocate` cannot express it. Example: `5` over `[1, 1, 1]` with the residue on index `0` is `[1, 2, 2]`; `allocate` with `ResiduePolicy::Index(0)` returns `[2, 2, 1]`.
+
+**Acceptance criteria:**
+- For any input, parts sum to `total`.
+- Every share other than the target equals `round_half_even(total * weight / ∑weights)`.
+- Empty weights, a negative weight, all-zero weights and a target index out of range return the same errors as `allocate`; nothing panics.
+- `allocate` and `ResiduePolicy` are unchanged, and their results for the same inputs are unchanged.
+
+**Tests:** unit cases side by side with `allocate` on the same inputs (`100` over three equal shares, `5` over three equal shares, `10` over four equal shares, `10` over `[1, 3, 3]`, negative totals, zero weights); a property test that parts sum to the total and every non-target share is within half a unit of its exact amount; error cases; `i64::MAX` and `i64::MIN` totals.
+
+## 5. Considered and Not Needed
+
+- **Netting that rejects positions not summing to zero.** `netting::settle` and `netting::settle_refs` already return `Error::NonZeroSum { sum }` when the balances do not sum to zero and produce no transfers in that case (`src/netting.rs`, test `rejects_non_zero_balances`). A caller that must treat such positions as a fault only has to propagate that error; no new entry point is required.
