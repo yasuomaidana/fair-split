@@ -10,6 +10,7 @@ A small, dependency-light Rust crate for exact scaled-integer arithmetic, half-e
 - **Half-even rounding**: `round_half_even` divides `i128` numerators by `i128` denominators with round-half-to-even tie-breaking.
 - **Rates in parts per ten thousand**: `Rate` (`0..=1_000_000`, where `10_000` equals `1.0`) and `apply_rate`.
 - **Largest-remainder allocation**: `allocate` splits a total proportionally across non-negative weights so that the resulting parts always sum exactly to the total, with a configurable `ResiduePolicy`.
+- **Half-even allocation with one residue share**: `allocate_half_even` rounds each part half-even and gives the whole rounding residue to one share chosen by `ResidueTarget` (`LargestWeight` or `Index`).
 - **Conservation checks**: `check_zero_sum` verifies signed sequences sum to zero in `i128` precision.
 - **Pairwise balance netting**: `netting::settle` and `netting::settle_refs` compute a minimal set of directed `Transfer<P>` values over any `P: Ord + Clone` key type.
 
@@ -72,6 +73,20 @@ fn main() -> fair_split::Result<()> {
 
     let chosen = allocate(100, &[1, 1, 1], ResiduePolicy::Index(2))?;
     assert_eq!(chosen, vec![33, 33, 34]);
+    Ok(())
+}
+```
+
+### Half-Even Allocation with One Residue Share
+
+```rust
+use fair_split::{ResiduePolicy, ResidueTarget, allocate, allocate_half_even};
+
+fn main() -> fair_split::Result<()> {
+    // Each share rounds 5 / 3 to 2; the residue (-1) goes entirely to index 0.
+    assert_eq!(allocate_half_even(5, &[1, 1, 1], ResidueTarget::Index(0))?, vec![1, 2, 2]);
+    // Largest remainder spreads the units instead.
+    assert_eq!(allocate(5, &[1, 1, 1], ResiduePolicy::Index(0))?, vec![2, 2, 1]);
     Ok(())
 }
 ```
