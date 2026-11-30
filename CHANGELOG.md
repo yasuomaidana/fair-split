@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-29
+
+First release on crates.io (0.1.0 was only ever used internally, as a git dependency).
+
 ### Added
+- Crate metadata for crates.io: `repository` and `documentation`.
 - `allocate_half_even` and `ResidueTarget` (`LargestWeight`, `Index`): rounds each part half-even and gives the whole rounding residue to one chosen share. `allocate` and its results are unchanged.
 - Tests pinning the range of `Rate` (`0..=1_000_000`) and the results of `apply_rate` at and above `10_000`.
 
