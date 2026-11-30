@@ -9,6 +9,7 @@ repository = "https://github.com/yasuomaidana/fair-split"
 documentation = "https://docs.rs/fair-split"
 keywords = ["fixed-point", "rounding", "allocation", "netting", "arithmetic"]
 categories = ["mathematics", "algorithms"]
+exclude = [".github/", ".cargo/", "scripts/", "clippy.toml", ".gitignore"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
