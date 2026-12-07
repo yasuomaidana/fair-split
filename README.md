@@ -11,6 +11,7 @@ A small, dependency-light Rust crate for exact scaled-integer arithmetic, half-e
 - **Rates in parts per ten thousand**: `Rate` (`0..=1_000_000`, where `10_000` equals `1.0`) and `apply_rate`.
 - **Largest-remainder allocation**: `allocate` splits a total proportionally across non-negative weights so that the resulting parts always sum exactly to the total, with a configurable `ResiduePolicy`.
 - **Half-even allocation with one residue share**: `allocate_half_even` rounds each part half-even and gives the whole rounding residue to one share chosen by `ResidueTarget` (`LargestWeight` or `Index`).
+- **Cumulative proportional release**: `proportional_release` releases a total across non-negative increments against a base, matching `round_half_even(total * prefix_sum, base)` at every step and conserving the total exactly upon completion.
 - **Conservation checks**: `check_zero_sum` verifies signed sequences sum to zero in `i128` precision.
 - **Pairwise balance netting**: `netting::settle` and `netting::settle_refs` compute a minimal set of directed `Transfer<P>` values over any `P: Ord + Clone` key type.
 
@@ -87,6 +88,19 @@ fn main() -> fair_split::Result<()> {
     assert_eq!(allocate_half_even(5, &[1, 1, 1], ResidueTarget::Index(0))?, vec![1, 2, 2]);
     // Largest remainder spreads the units instead.
     assert_eq!(allocate(5, &[1, 1, 1], ResiduePolicy::Index(0))?, vec![2, 2, 1]);
+    Ok(())
+}
+```
+
+### Cumulative Proportional Release
+
+```rust
+use fair_split::proportional_release;
+
+fn main() -> fair_split::Result<()> {
+    assert_eq!(proportional_release(1600, 11600, &[5800, 5800])?, vec![800, 800]);
+    assert_eq!(proportional_release(1600, 11600, &[1, 11599])?, vec![0, 1600]);
+    assert_eq!(proportional_release(10, 4, &[1, 1])?, vec![2, 3]);
     Ok(())
 }
 ```
