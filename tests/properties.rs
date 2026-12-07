@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use fair_split::{
     ResiduePolicy, ResidueTarget, allocate, allocate_half_even, check_zero_sum, netting,
-    round_half_even,
+    proportional_release, round_half_even,
 };
 use proptest::prelude::*;
 
@@ -37,6 +37,23 @@ fn zero_sum_balances() -> impl Strategy<Value = Vec<(u16, i64)>> {
         pairs.push((pairs.len() as u16, -sum));
         pairs
     })
+}
+
+fn release_case() -> impl Strategy<Value = (i64, i64, Vec<i64>, bool)> {
+    (
+        -1_000_000_000_i64..=1_000_000_000_i64,
+        prop::collection::vec(0_i64..=100_000, 0..=20),
+        prop::bool::ANY,
+        1_i64..=100_000,
+    )
+        .prop_filter("positive base", |(_, incs, complete, _)| {
+            !*complete || incs.iter().any(|&x| x > 0)
+        })
+        .prop_map(|(total, increments, complete, slack)| {
+            let sum: i64 = increments.iter().sum();
+            let base = if complete { sum } else { sum + slack };
+            (total, base, increments, complete)
+        })
 }
 
 proptest! {
@@ -144,6 +161,40 @@ proptest! {
             prop_assert_eq!(*remaining, 0);
         }
     }
+
+    #[test]
+    fn proportional_release_is_cumulative_monotone_and_exact(
+        (total, base, increments, complete) in release_case()
+    ) {
+        let released = proportional_release(total, base, &increments)
+            .map_err(|e| TestCaseError::fail(e.to_string()))?;
+        prop_assert_eq!(released.len(), increments.len());
+
+        let mut cum_inc: i128 = 0;
+        let mut cum_rel: i128 = 0;
+        let mut prev_rel: i128 = 0;
+
+        for (&inc, &rel) in increments.iter().zip(&released) {
+            cum_inc += inc as i128;
+            cum_rel += rel as i128;
+
+            let expected_cum = round_half_even((total as i128) * cum_inc, base as i128)
+                .map_err(|e| TestCaseError::fail(e.to_string()))?;
+            prop_assert_eq!(cum_rel, expected_cum as i128);
+
+            if total >= 0 {
+                prop_assert!(cum_rel >= prev_rel);
+            } else {
+                prop_assert!(cum_rel <= prev_rel);
+            }
+            prop_assert!(cum_rel.unsigned_abs() <= total.unsigned_abs() as u128);
+            prev_rel = cum_rel;
+        }
+
+        if complete {
+            prop_assert_eq!(cum_rel, total as i128);
+        }
+    }
 }
 
 #[cfg(feature = "serde")]
@@ -180,8 +231,14 @@ fn serde_roundtrip_and_validation() {
         );
     }
 
-    let err = Error::NonZeroSum { sum: 5 };
-    if let Ok(encoded) = serde_json::to_string(&err) {
-        assert_eq!(serde_json::from_str::<Error>(&encoded).ok(), Some(err));
+    for err in [
+        Error::NonZeroSum { sum: 5 },
+        Error::InvalidBase { base: 0 },
+        Error::InvalidIncrement { increment: -1 },
+        Error::IncrementsExceedBase { sum: 12, base: 10 },
+    ] {
+        if let Ok(encoded) = serde_json::to_string(&err) {
+            assert_eq!(serde_json::from_str::<Error>(&encoded).ok(), Some(err));
+        }
     }
 }

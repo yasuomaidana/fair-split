@@ -17,6 +17,7 @@
 | `scale` | Configurable fixed-point scales, rescaling, and ratio multiplication | `Scale`, `Scaled<const SCALE: i64>`, `rescale`, `mul_ratio`, `scaled_mul`, `scaled_div` |
 | `rate` | Non-negative rates in parts per ten thousand (`0..=1_000_000`) | `Rate`, `apply_rate`, `RATE_SCALE`, `MAX_RATE` |
 | `allocate` | Proportional allocation with exact sum conservation: largest remainder, or half-even with one residue share | `allocate`, `ResiduePolicy`, `allocate_half_even`, `ResidueTarget` |
+| `release` | Cumulative proportional release of a total across partial increments | `proportional_release` |
 | `conserve` | Checked zero-sum conservation verification | `check_zero_sum` |
 | `netting` | Minimal pairwise transfers settling zero-sum balances | `Transfer<P>`, `settle`, `settle_refs` |
 | `error` | Mathematical error enum and `Result<T>` alias | `Error`, `Result` |
@@ -26,6 +27,7 @@
 - **Half-Even Rounding:** For `round_half_even(numerator, denominator)`, ties where `2 * |remainder| == |denominator|` round toward the nearest even integer.
 - **Exact Sum & Quota Rule:** For `allocate(total, weights, policy)` with `W = ∑ weights > 0`, the returned parts satisfy `∑ parts == total` and every part satisfies `|part_i - total * weight_i / W| < 1`. Any share with `weight_i == 0` receives `0`.
 - **Half-Even Allocation with One Residue Share:** For `allocate_half_even(total, weights, target)` with `W = ∑ weights > 0`, the returned parts satisfy `∑ parts == total`; every share except the target equals `round_half_even(total * weight_i / W)`, so `|part_i - total * weight_i / W| <= 1/2`; the target absorbs the whole residue. The rule differs from `allocate`: `5` over `[1, 1, 1]` with the residue on index `0` is `[1, 2, 2]` here and `[2, 2, 1]` from `allocate` with `ResiduePolicy::Index(0)`.
+- **Cumulative Proportional Release:** For `proportional_release(total, base, increments)` with `base > 0`, `increments >= 0`, and `∑ increments <= base`, the cumulative release after prefix sum `s` equals `round_half_even(total * s, base)`, is monotone, never exceeds `|total|`, and sums to `total` exactly when `∑ increments == base`.
 - **Balance Conservation in Netting:** For zero-sum signed balances across `n` non-zero parties, `netting::settle` produces at most `n - 1` strictly positive transfers (`from != to`) whose application reduces every party's net balance to `0`.
 
 ## Further Reading

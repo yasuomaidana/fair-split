@@ -16,7 +16,7 @@ This document specifies three small additions for callers that split integer amo
 |---|---|---|
 | `ALLOC-1` | high | `ResiduePolicy::Ranked(&[u32])`: remainder units go to the largest remainders; ties resolve by ascending rank |
 | `ALLOC-2` | medium | `Bps` newtype (0–10 000) and `Ppm` newtype (parts per million) with `apply_floor`, `apply_half_even`, and `check_sum_to_whole(&[Bps])` |
-| `ALLOC-3` | medium | `proportional_release(total, base, increments) -> Vec<i64>`: cumulative, exact at completion |
+| `ALLOC-3` | medium | Cumulative proportional release of a total across partial increments. **Implemented:** `proportional_release(total, base, increments) -> Result<Vec<i64>>` |
 | `ALLOC-4` | high | Half-even allocation with the whole residue on one share. **Implemented:** `allocate_half_even(total, weights, ResidueTarget) -> Result<Vec<i64>>` |
 
 ## 4. Specifications
@@ -46,7 +46,9 @@ This document specifies three small additions for callers that split integer amo
 
 ### ALLOC-3: Proportional release
 
-**Request:** Given `total` (an amount to release), `base` (the amount against which progress is measured), and a sequence of positive `increments` whose sum is at most `base`, return one released amount per increment such that after increments summing to `s` the cumulative release equals `round_half_even(total * s / base)`, and equals `total` exactly when `s == base`.
+**Status:** implemented as `proportional_release(total, base, increments)` (`src/release.rs`).
+
+**Request:** Given `total` (an amount to release), `base` (the amount against which progress is measured), and a sequence of non-negative `increments` whose sum is at most `base`, return one released amount per increment such that after increments summing to `s` the cumulative release equals `round_half_even(total * s / base)`, and equals `total` exactly when `s == base`.
 
 **Acceptance criteria:**
 - Cumulative release is monotone and never exceeds `|total|`.
