@@ -12,7 +12,7 @@ fn nonzero_denom() -> impl Strategy<Value = i128> {
     prop_oneof![1_i128..=1_000_000, -1_000_000_i128..=-1]
 }
 
-fn allocation_case() -> impl Strategy<Value = (i64, Vec<i64>, usize)> {
+fn total_and_weights() -> impl Strategy<Value = (i64, Vec<i64>)> {
     (
         -1_000_000_000_i64..=1_000_000_000_i64,
         prop::collection::vec(0_i64..=100_000, 1..=20),
@@ -20,10 +20,47 @@ fn allocation_case() -> impl Strategy<Value = (i64, Vec<i64>, usize)> {
         .prop_filter("at least one positive weight", |(_, w)| {
             w.iter().any(|&x| x > 0)
         })
-        .prop_flat_map(|(total, weights)| {
-            let len = weights.len();
-            (Just(total), Just(weights), 0..len)
-        })
+}
+
+fn allocation_case() -> impl Strategy<Value = (i64, Vec<i64>, usize, Vec<u32>)> {
+    total_and_weights().prop_flat_map(|(total, weights)| {
+        let len = weights.len();
+        let ranks = prop::collection::vec(prop_oneof![0_u32..=5, any::<u32>()], len);
+        (Just(total), Just(weights), 0..len, ranks)
+    })
+}
+
+fn ranked_permutation_case() -> impl Strategy<Value = (i64, Vec<i64>, Vec<u32>, Vec<usize>)> {
+    total_and_weights().prop_flat_map(|(total, weights)| {
+        let len = weights.len();
+        let ranks = prop::collection::hash_set(any::<u32>(), len)
+            .prop_map(|s| s.into_iter().collect::<Vec<_>>())
+            .prop_shuffle();
+        let perm = Just((0..len).collect::<Vec<_>>()).prop_shuffle();
+        (Just(total), Just(weights), ranks, perm)
+    })
+}
+
+fn assert_allocation_invariants(
+    total: i64,
+    weights: &[i64],
+    parts: &[i64],
+) -> Result<(), TestCaseError> {
+    let weight_sum: i128 = weights.iter().map(|&w| w as i128).sum();
+    prop_assert_eq!(parts.len(), weights.len());
+
+    let part_sum: i128 = parts.iter().map(|&p| p as i128).sum();
+    prop_assert_eq!(part_sum, total as i128);
+
+    for (&part, &weight) in parts.iter().zip(weights) {
+        if weight == 0 {
+            prop_assert_eq!(part, 0);
+        }
+        // Quota rule: |part - total * weight / weight_sum| < 1
+        let diff = (part as i128) * weight_sum - (total as i128) * (weight as i128);
+        prop_assert!(diff.abs() < weight_sum);
+    }
+    Ok(())
 }
 
 fn zero_sum_balances() -> impl Strategy<Value = Vec<(u16, i64)>> {
@@ -41,28 +78,35 @@ fn zero_sum_balances() -> impl Strategy<Value = Vec<(u16, i64)>> {
 
 proptest! {
     #[test]
-    fn allocation_parts_sum_to_total((total, weights, idx) in allocation_case()) {
-        let weight_sum: i128 = weights.iter().map(|&w| w as i128).sum();
-        for policy in [ResiduePolicy::LargestWeight, ResiduePolicy::Index(idx)] {
+    fn allocation_parts_sum_to_total((total, weights, idx, ranks) in allocation_case()) {
+        for policy in [
+            ResiduePolicy::LargestWeight,
+            ResiduePolicy::Index(idx),
+            ResiduePolicy::Ranked(&ranks),
+        ] {
             let parts = allocate(total, &weights, policy).map_err(|e| TestCaseError::fail(e.to_string()))?;
-            prop_assert_eq!(parts.len(), weights.len());
-
-            let part_sum: i128 = parts.iter().map(|&p| p as i128).sum();
-            prop_assert_eq!(part_sum, total as i128);
-
-            for (&part, &weight) in parts.iter().zip(&weights) {
-                if weight == 0 {
-                    prop_assert_eq!(part, 0);
-                }
-                // Quota rule: |part - total * weight / weight_sum| < 1
-                let diff = (part as i128) * weight_sum - (total as i128) * (weight as i128);
-                prop_assert!(diff.abs() < weight_sum);
-            }
+            assert_allocation_invariants(total, &weights, &parts)?;
         }
     }
 
     #[test]
-    fn half_even_allocation_sums_to_total((total, weights, idx) in allocation_case()) {
+    fn ranked_allocation_is_permutation_invariant(
+        (total, weights, ranks, perm) in ranked_permutation_case()
+    ) {
+        let orig_out = allocate(total, &weights, ResiduePolicy::Ranked(&ranks))
+            .map_err(|e| TestCaseError::fail(e.to_string()))?;
+        let perm_weights: Vec<i64> = perm.iter().map(|&p| weights[p]).collect();
+        let perm_ranks: Vec<u32> = perm.iter().map(|&p| ranks[p]).collect();
+        let perm_out = allocate(total, &perm_weights, ResiduePolicy::Ranked(&perm_ranks))
+            .map_err(|e| TestCaseError::fail(e.to_string()))?;
+
+        for (i, &p) in perm.iter().enumerate() {
+            prop_assert_eq!(perm_out[i], orig_out[p]);
+        }
+    }
+
+    #[test]
+    fn half_even_allocation_sums_to_total((total, weights, idx, _ranks) in allocation_case()) {
         let weight_sum: i128 = weights.iter().map(|&w| w as i128).sum();
         let largest = weights
             .iter()
