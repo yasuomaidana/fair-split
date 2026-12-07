@@ -8,8 +8,8 @@
 //!
 //! ```
 //! use fair_split::{
-//!     Rate, ResiduePolicy, Scale, Scaled, allocate, check_zero_sum, mul_ratio, netting,
-//!     rescale, round_half_even,
+//!     Bps, Ppm, Rate, ResiduePolicy, Scale, Scaled, allocate, check_sum_to_whole,
+//!     check_zero_sum, mul_ratio, netting, rescale, round_half_even,
 //! };
 //!
 //! // Half-even rounding
@@ -26,6 +26,13 @@
 //! // Rate in parts per ten thousand (150 = 1.5%)
 //! let fee = Rate::new(150)?.apply(1_000_000)?;
 //! assert_eq!(fee, 15_000);
+//!
+//! // Basis points and parts per million
+//! let bps = Bps::new(5_000)?;
+//! assert_eq!(bps.apply_floor(3)?, 1);
+//! assert_eq!(bps.apply_half_even(3)?, 2);
+//! check_sum_to_whole(&[bps, bps])?;
+//! assert_eq!(Ppm::new(2_000_000).apply_floor(500)?, 1_000);
 //!
 //! // Largest-remainder allocation
 //! let parts = allocate(100, &[1, 1, 1], ResiduePolicy::LargestWeight)?;
@@ -54,6 +61,8 @@ pub mod scale;
 pub use allocate::{ResiduePolicy, ResidueTarget, allocate, allocate_half_even};
 pub use conserve::check_zero_sum;
 pub use error::{Error, Result};
-pub use rate::{MAX_RATE, RATE_SCALE, Rate, apply_rate};
+pub use rate::{
+    BPS_SCALE, Bps, MAX_RATE, PPM_SCALE, Ppm, RATE_SCALE, Rate, apply_rate, check_sum_to_whole,
+};
 pub use round::round_half_even;
 pub use scale::{Scale, Scaled, mul_ratio, rescale, scaled_div, scaled_mul};

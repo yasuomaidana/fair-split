@@ -15,7 +15,7 @@ This document specifies three small additions for callers that split integer amo
 | ID | Priority | Requirement |
 |---|---|---|
 | `ALLOC-1` | high | `ResiduePolicy::Ranked(&[u32])`: remainder units go to the largest remainders; ties resolve by ascending rank |
-| `ALLOC-2` | medium | `Bps` newtype (0–10 000) and `Ppm` newtype (parts per million) with `apply_floor`, `apply_half_even`, and `check_sum_to_whole(&[Bps])` |
+| `ALLOC-2` | medium | `Bps` newtype (0–10 000) and `Ppm` newtype (parts per million) with `apply_floor`, `apply_half_even`, and `check_sum_to_whole(&[Bps])`. **Implemented:** `Bps`, `Ppm`, and `check_sum_to_whole` (`src/rate.rs`) |
 | `ALLOC-3` | medium | `proportional_release(total, base, increments) -> Vec<i64>`: cumulative, exact at completion |
 | `ALLOC-4` | high | Half-even allocation with the whole residue on one share. **Implemented:** `allocate_half_even(total, weights, ResidueTarget) -> Result<Vec<i64>>` |
 
@@ -34,6 +34,8 @@ This document specifies three small additions for callers that split integer amo
 **Tests:** property test for sum and permutation invariance; unit cases for ties; error case.
 
 ### ALLOC-2: Basis-point helpers
+
+**Status:** implemented as `Bps`, `Ppm`, and `check_sum_to_whole(&[Bps])` (`src/rate.rs`).
 
 **Request:** A `Ppm` type for rates that basis points cannot express exactly enough (for example two thirds of 16 %), with the same two application functions. A `Bps` type that rejects values above 10 000, with floor and half-even application to an `i64` amount computed in `i128`, and a validator returning the found sum on failure.
 
