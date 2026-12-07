@@ -23,6 +23,16 @@ pub enum Error {
         /// The rejected rate value.
         value: i32,
     },
+    /// Basis points fell outside `0..=10_000`.
+    InvalidBps {
+        /// The rejected basis-points value.
+        value: u32,
+    },
+    /// Basis-points slice did not sum to `10_000`.
+    SumNotWhole {
+        /// Actual accumulated sum of the basis-points values.
+        sum: u128,
+    },
     /// An allocation weight was negative.
     InvalidWeight {
         /// The rejected weight value.
@@ -44,28 +54,62 @@ pub enum Error {
     },
 }
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Error {
+    fn as_static_str(self) -> Option<&'static str> {
         match self {
-            Self::Overflow => write!(f, "arithmetic overflow"),
-            Self::DivisionByZero => write!(f, "division by zero"),
+            Self::Overflow => Some("arithmetic overflow"),
+            Self::DivisionByZero => Some("division by zero"),
+            Self::EmptyInput => Some("input sequence must not be empty"),
+            _ => None,
+        }
+    }
+
+    fn fmt_rate_or_scale(self, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result> {
+        match self {
             Self::InvalidScale { scale } => {
-                write!(f, "scale must be strictly positive, got {scale}")
+                Some(write!(f, "scale must be strictly positive, got {scale}"))
             }
             Self::InvalidRate { value } => {
-                write!(f, "rate must be within 0..=1_000_000, got {value}")
+                Some(write!(f, "rate must be within 0..=1_000_000, got {value}"))
             }
-            Self::InvalidWeight { weight } => {
-                write!(f, "allocation weight must be non-negative, got {weight}")
+            Self::InvalidBps { value } => Some(write!(
+                f,
+                "basis points must be within 0..=10_000, got {value}"
+            )),
+            Self::SumNotWhole { sum } => {
+                Some(write!(f, "basis points must sum to 10_000, got {sum}"))
             }
-            Self::EmptyInput => write!(f, "input sequence must not be empty"),
-            Self::IndexOutOfBounds { index, len } => {
-                write!(f, "index {index} out of bounds for length {len}")
-            }
-            Self::NonZeroSum { sum } => {
-                write!(f, "conservation check failed: expected sum 0, got {sum}")
-            }
+            _ => None,
         }
+    }
+
+    fn fmt_alloc_or_conserve(self, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result> {
+        match self {
+            Self::InvalidWeight { weight } => Some(write!(
+                f,
+                "allocation weight must be non-negative, got {weight}"
+            )),
+            Self::IndexOutOfBounds { index, len } => {
+                Some(write!(f, "index {index} out of bounds for length {len}"))
+            }
+            Self::NonZeroSum { sum } => Some(write!(
+                f,
+                "conservation check failed: expected sum 0, got {sum}"
+            )),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(msg) = self.as_static_str() {
+            return f.write_str(msg);
+        }
+        if let Some(res) = self.fmt_rate_or_scale(f) {
+            return res;
+        }
+        self.fmt_alloc_or_conserve(f).unwrap_or(Ok(()))
     }
 }
 
@@ -82,6 +126,8 @@ mod tests {
     #[case(Error::DivisionByZero, "division by zero")]
     #[case(Error::InvalidScale { scale: 0 }, "scale must be strictly positive, got 0")]
     #[case(Error::InvalidRate { value: -1 }, "rate must be within 0..=1_000_000, got -1")]
+    #[case(Error::InvalidBps { value: 10_001 }, "basis points must be within 0..=10_000, got 10001")]
+    #[case(Error::SumNotWhole { sum: 9_999 }, "basis points must sum to 10_000, got 9999")]
     #[case(Error::InvalidWeight { weight: -2 }, "allocation weight must be non-negative, got -2")]
     #[case(Error::EmptyInput, "input sequence must not be empty")]
     #[case(Error::IndexOutOfBounds { index: 3, len: 2 }, "index 3 out of bounds for length 2")]
