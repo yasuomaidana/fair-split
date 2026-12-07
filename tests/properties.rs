@@ -228,11 +228,19 @@ fn serde_roundtrip_and_validation() {
     if let Ok(encoded) = serde_json::to_string(&err) {
         assert_eq!(serde_json::from_str::<Error>(&encoded).ok(), Some(err));
     }
+}
 
-    if let Ok(bps) = Bps::new(150) {
-        assert_eq!(serde_json::to_string(&bps).as_deref().ok(), Some("150"));
-        assert_eq!(serde_json::from_str::<Bps>("150").ok(), Some(bps));
-    }
+#[cfg(feature = "serde")]
+#[test]
+fn serde_bps_and_ppm_roundtrip_and_validation() {
+    let bps = Bps::new(150);
+    assert_eq!(
+        bps.ok()
+            .and_then(|b| serde_json::to_string(&b).ok())
+            .as_deref(),
+        Some("150")
+    );
+    assert_eq!(serde_json::from_str::<Bps>("150").ok(), bps.ok());
     assert!(serde_json::from_str::<Bps>("10001").is_err());
     assert!(serde_json::from_str::<Bps>("-1").is_err());
 
@@ -244,8 +252,12 @@ fn serde_roundtrip_and_validation() {
         Error::InvalidBps { value: 10_001 },
         Error::SumNotWhole { sum: 9_999 },
     ] {
-        if let Ok(encoded) = serde_json::to_string(&variant) {
-            assert_eq!(serde_json::from_str::<Error>(&encoded).ok(), Some(variant));
-        }
+        let encoded = serde_json::to_string(&variant).ok();
+        assert_eq!(
+            encoded
+                .as_deref()
+                .and_then(|s| serde_json::from_str::<Error>(s).ok()),
+            Some(variant)
+        );
     }
 }
