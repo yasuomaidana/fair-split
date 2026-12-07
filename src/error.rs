@@ -49,6 +49,23 @@ pub enum Error {
         /// Actual slice length.
         actual: usize,
     },
+    /// Base amount for proportional release must be strictly positive.
+    InvalidBase {
+        /// The rejected base amount.
+        base: i64,
+    },
+    /// Proportional release increment must be non-negative.
+    InvalidIncrement {
+        /// The rejected increment amount.
+        increment: i64,
+    },
+    /// Sum of proportional release increments exceeded the base amount.
+    IncrementsExceedBase {
+        /// Accumulated sum of increments.
+        sum: i128,
+        /// The base amount.
+        base: i64,
+    },
 }
 
 impl fmt::Display for Error {
@@ -75,6 +92,15 @@ impl fmt::Display for Error {
             Self::LengthMismatch { expected, actual } => {
                 write!(f, "length mismatch: expected {expected}, got {actual}")
             }
+            Self::InvalidBase { base } => {
+                write!(f, "base must be strictly positive, got {base}")
+            }
+            Self::InvalidIncrement { increment } => {
+                write!(f, "increment must be non-negative, got {increment}")
+            }
+            Self::IncrementsExceedBase { sum, base } => {
+                write!(f, "increments sum {sum} exceeds base {base}")
+            }
         }
     }
 }
@@ -97,6 +123,15 @@ mod tests {
     #[case(Error::IndexOutOfBounds { index: 3, len: 2 }, "index 3 out of bounds for length 2")]
     #[case(Error::NonZeroSum { sum: 7 }, "conservation check failed: expected sum 0, got 7")]
     #[case(Error::LengthMismatch { expected: 3, actual: 2 }, "length mismatch: expected 3, got 2")]
+    #[case(Error::InvalidBase { base: 0 }, "base must be strictly positive, got 0")]
+    #[case(
+        Error::InvalidIncrement { increment: -3 },
+        "increment must be non-negative, got -3"
+    )]
+    #[case(
+        Error::IncrementsExceedBase { sum: 11, base: 10 },
+        "increments sum 11 exceeds base 10"
+    )]
     fn formats_all_error_variants(#[case] err: Error, #[case] expected: &str) {
         assert_eq!(err.to_string(), expected);
     }

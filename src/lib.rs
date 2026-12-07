@@ -9,7 +9,7 @@
 //! ```
 //! use fair_split::{
 //!     Rate, ResiduePolicy, Scale, Scaled, allocate, check_zero_sum, mul_ratio, netting,
-//!     rescale, round_half_even,
+//!     proportional_release, rescale, round_half_even,
 //! };
 //!
 //! // Half-even rounding
@@ -31,6 +31,9 @@
 //! let parts = allocate(100, &[1, 1, 1], ResiduePolicy::LargestWeight)?;
 //! assert_eq!(parts, vec![34, 33, 33]);
 //!
+//! // Cumulative proportional release
+//! assert_eq!(proportional_release(1600, 11600, &[1, 11599])?, vec![0, 1600]);
+//!
 //! // Conservation check and pairwise netting
 //! check_zero_sum([30, -10, -20])?;
 //! let transfers = netting::settle([("alice", 30), ("bob", -10), ("carol", -20)])?;
@@ -48,6 +51,7 @@ pub mod conserve;
 pub mod error;
 pub mod netting;
 pub mod rate;
+pub mod release;
 pub mod round;
 pub mod scale;
 
@@ -55,5 +59,6 @@ pub use allocate::{ResiduePolicy, ResidueTarget, allocate, allocate_half_even};
 pub use conserve::check_zero_sum;
 pub use error::{Error, Result};
 pub use rate::{MAX_RATE, RATE_SCALE, Rate, apply_rate};
+pub use release::proportional_release;
 pub use round::round_half_even;
 pub use scale::{Scale, Scaled, mul_ratio, rescale, scaled_div, scaled_mul};
