@@ -9,7 +9,7 @@ A small, dependency-light Rust crate for exact scaled-integer arithmetic, half-e
 - **Configurable scale**: compile-time `Scaled<const SCALE: i64>` values and runtime `Scale` factors (`rescale`, `scaled_mul`, `scaled_div`, `mul_ratio`).
 - **Half-even rounding**: `round_half_even` divides `i128` numerators by `i128` denominators with round-half-to-even tie-breaking.
 - **Rates in parts per ten thousand**: `Rate` (`0..=1_000_000`, where `10_000` equals `1.0`) and `apply_rate`.
-- **Largest-remainder allocation**: `allocate` splits a total proportionally across non-negative weights so that the resulting parts always sum exactly to the total, with a configurable `ResiduePolicy`.
+- **Largest-remainder allocation**: `allocate` splits a total proportionally across non-negative weights so that the resulting parts always sum exactly to the total, with a configurable `ResiduePolicy` (`LargestWeight`, `Index`, or `Ranked`).
 - **Half-even allocation with one residue share**: `allocate_half_even` rounds each part half-even and gives the whole rounding residue to one share chosen by `ResidueTarget` (`LargestWeight` or `Index`).
 - **Conservation checks**: `check_zero_sum` verifies signed sequences sum to zero in `i128` precision.
 - **Pairwise balance netting**: `netting::settle` and `netting::settle_refs` compute a minimal set of directed `Transfer<P>` values over any `P: Ord + Clone` key type.
@@ -73,6 +73,9 @@ fn main() -> fair_split::Result<()> {
 
     let chosen = allocate(100, &[1, 1, 1], ResiduePolicy::Index(2))?;
     assert_eq!(chosen, vec![33, 33, 34]);
+
+    let ranked = allocate(100, &[1, 1, 1], ResiduePolicy::Ranked(&[30, 10, 20]))?;
+    assert_eq!(ranked, vec![33, 34, 33]);
     Ok(())
 }
 ```

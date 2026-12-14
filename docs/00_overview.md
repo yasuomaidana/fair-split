@@ -24,7 +24,7 @@
 ## Rounding & Allocation Guarantees
 
 - **Half-Even Rounding:** For `round_half_even(numerator, denominator)`, ties where `2 * |remainder| == |denominator|` round toward the nearest even integer.
-- **Exact Sum & Quota Rule:** For `allocate(total, weights, policy)` with `W = ∑ weights > 0`, the returned parts satisfy `∑ parts == total` and every part satisfies `|part_i - total * weight_i / W| < 1`. Any share with `weight_i == 0` receives `0`.
+- **Exact Sum & Quota Rule:** For `allocate(total, weights, policy)` with `W = ∑ weights > 0`, the returned parts satisfy `∑ parts == total` and every part satisfies `|part_i - total * weight_i / W| < 1`. Any share with `weight_i == 0` receives `0`. Remainder ties resolve by `ResiduePolicy::LargestWeight`, `ResiduePolicy::Index(start)`, or `ResiduePolicy::Ranked(ranks)` (ascending caller-supplied rank, then lowest index).
 - **Half-Even Allocation with One Residue Share:** For `allocate_half_even(total, weights, target)` with `W = ∑ weights > 0`, the returned parts satisfy `∑ parts == total`; every share except the target equals `round_half_even(total * weight_i / W)`, so `|part_i - total * weight_i / W| <= 1/2`; the target absorbs the whole residue. The rule differs from `allocate`: `5` over `[1, 1, 1]` with the residue on index `0` is `[1, 2, 2]` here and `[2, 2, 1]` from `allocate` with `ResiduePolicy::Index(0)`.
 - **Balance Conservation in Netting:** For zero-sum signed balances across `n` non-zero parties, `netting::settle` produces at most `n - 1` strictly positive transfers (`from != to`) whose application reduces every party's net balance to `0`.
 

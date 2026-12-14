@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `ResiduePolicy::Ranked(&[u32])`: break remainder ties by ascending caller-supplied rank, then lowest index.
+- `Error::LengthMismatch`, returned when the rank slice length differs from the weight count.
+
+### Changed (breaking, 0.x minor)
+- `ResiduePolicy` now carries a lifetime (`ResiduePolicy<'a>`) because `Ranked` borrows its ranks. Code that names the type in a struct field must add the lifetime.
+- `ResiduePolicy` no longer implements `Deserialize` (it still implements `Serialize`), as a borrowed slice cannot be deserialized.
+- New variants on the exhaustive `ResiduePolicy` and `Error` enums break exhaustive `match` expressions downstream.
+- `allocate` results for `LargestWeight` and `Index` are unchanged.
+
 ## [0.1.1] - 2026-11-29
 
 First release on crates.io (0.1.0 was only ever used internally, as a git dependency).

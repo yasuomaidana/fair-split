@@ -42,6 +42,13 @@ pub enum Error {
         /// Actual accumulated sum of the signed values.
         sum: i128,
     },
+    /// A caller-supplied slice did not match the expected length.
+    LengthMismatch {
+        /// Expected slice length.
+        expected: usize,
+        /// Actual slice length.
+        actual: usize,
+    },
 }
 
 impl fmt::Display for Error {
@@ -65,6 +72,9 @@ impl fmt::Display for Error {
             Self::NonZeroSum { sum } => {
                 write!(f, "conservation check failed: expected sum 0, got {sum}")
             }
+            Self::LengthMismatch { expected, actual } => {
+                write!(f, "length mismatch: expected {expected}, got {actual}")
+            }
         }
     }
 }
@@ -86,6 +96,7 @@ mod tests {
     #[case(Error::EmptyInput, "input sequence must not be empty")]
     #[case(Error::IndexOutOfBounds { index: 3, len: 2 }, "index 3 out of bounds for length 2")]
     #[case(Error::NonZeroSum { sum: 7 }, "conservation check failed: expected sum 0, got 7")]
+    #[case(Error::LengthMismatch { expected: 3, actual: 2 }, "length mismatch: expected 3, got 2")]
     fn formats_all_error_variants(#[case] err: Error, #[case] expected: &str) {
         assert_eq!(err.to_string(), expected);
     }

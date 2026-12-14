@@ -314,7 +314,7 @@ impl<const SCALE: i64> Scaled<SCALE> {
     /// # Errors
     ///
     /// Propagates validation errors from [`allocate`] or [`Error::InvalidScale`].
-    pub fn allocate(self, weights: &[i64], policy: ResiduePolicy) -> Result<Vec<Self>> {
+    pub fn allocate(self, weights: &[i64], policy: ResiduePolicy<'_>) -> Result<Vec<Self>> {
         let _ = Scale::new(SCALE)?;
         allocate(self.0, weights, policy)?
             .into_iter()

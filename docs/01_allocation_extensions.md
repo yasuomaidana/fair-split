@@ -14,7 +14,7 @@ This document specifies three small additions for callers that split integer amo
 
 | ID | Priority | Requirement |
 |---|---|---|
-| `ALLOC-1` | high | `ResiduePolicy::Ranked(&[u32])`: remainder units go to the largest remainders; ties resolve by ascending rank |
+| `ALLOC-1` | high | `ResiduePolicy::Ranked(&[u32])`: remainder units go to the largest remainders; ties resolve by ascending rank. **Implemented:** `ResiduePolicy::Ranked(&'a [u32])` |
 | `ALLOC-2` | medium | `Bps` newtype (0–10 000) and `Ppm` newtype (parts per million) with `apply_floor`, `apply_half_even`, and `check_sum_to_whole(&[Bps])` |
 | `ALLOC-3` | medium | `proportional_release(total, base, increments) -> Vec<i64>`: cumulative, exact at completion |
 | `ALLOC-4` | high | Half-even allocation with the whole residue on one share. **Implemented:** `allocate_half_even(total, weights, ResidueTarget) -> Result<Vec<i64>>` |
@@ -22,6 +22,8 @@ This document specifies three small additions for callers that split integer amo
 ## 4. Specifications
 
 ### ALLOC-1: Caller-ranked tie-break
+
+**Status:** implemented as `ResiduePolicy::Ranked(&'a [u32])` (`src/allocate.rs`) with `Error::LengthMismatch` (`src/error.rs`).
 
 **Request:** Add a policy variant taking one rank per weight. Among shares with equal remainders, the lower rank receives the unit first. Ranks need not be contiguous; equal ranks fall back to lower index.
 

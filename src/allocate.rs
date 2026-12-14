@@ -7,13 +7,15 @@ use crate::{Error, Result, round_half_even};
 
 /// Tie-breaking policy for assigning rounding remainder units across shares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum ResiduePolicy {
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub enum ResiduePolicy<'a> {
     /// Break remainder ties by largest weight, then lowest index.
     #[default]
     LargestWeight,
     /// Break remainder ties in cyclic index order starting at `index`.
     Index(usize),
+    /// Break remainder ties by ascending caller-supplied rank, then lowest index.
+    Ranked(&'a [u32]),
 }
 
 /// Splits `total` proportionally across non-negative `weights` so that `∑ parts == total`.
@@ -23,37 +25,66 @@ pub enum ResiduePolicy {
 /// distributed one unit at a time to the shares with the largest remainders. Ties are
 /// resolved according to `policy`.
 ///
+/// # Examples
+///
+/// ```
+/// use fair_split::{ResiduePolicy, allocate};
+///
+/// assert_eq!(
+///     allocate(100, &[1, 1, 1], ResiduePolicy::Ranked(&[30, 10, 20]))?,
+///     vec![33, 34, 33]
+/// );
+/// # Ok::<(), fair_split::Error>(())
+/// ```
+///
 /// # Errors
 ///
 /// - [`Error::EmptyInput`] if `weights` is empty.
 /// - [`Error::InvalidWeight`] if any weight is negative.
 /// - [`Error::IndexOutOfBounds`] if `policy` is [`ResiduePolicy::Index`] with `index >= weights.len()`.
+/// - [`Error::LengthMismatch`] if `policy` is [`ResiduePolicy::Ranked`] and `ranks.len() != weights.len()`.
 /// - [`Error::DivisionByZero`] if all weights are zero.
 /// - [`Error::Overflow`] if an intermediate or final value exceeds `i64`.
-pub fn allocate(total: i64, weights: &[i64], policy: ResiduePolicy) -> Result<Vec<i64>> {
-    let index = match policy {
-        ResiduePolicy::LargestWeight => None,
-        ResiduePolicy::Index(index) => Some(index),
+pub fn allocate(total: i64, weights: &[i64], policy: ResiduePolicy<'_>) -> Result<Vec<i64>> {
+    let (index, ranks_len) = match policy {
+        ResiduePolicy::LargestWeight => (None, None),
+        ResiduePolicy::Index(index) => (Some(index), None),
+        ResiduePolicy::Ranked(ranks) => (None, Some(ranks.len())),
     };
-    let weight_sum = validate_inputs(weights, index)?;
+    let weight_sum = validate_inputs(weights, index, ranks_len)?;
     let (mut parts, remainders, allocated) = initial_quotients(total, weights, weight_sum)?;
-
-    let delta = (total as i128) - allocated;
-    let remaining = usize::try_from(delta.unsigned_abs()).map_err(|_| Error::Overflow)?;
-    if remaining > 0 {
-        let step: i64 = if delta >= 0 { 1 } else { -1 };
-        let mut order: Vec<usize> = (0..weights.len()).collect();
-        order.sort_by(|&a, &b| {
-            remainders[b]
-                .cmp(&remainders[a])
-                .then_with(|| tie_cmp(a, b, weights, policy))
-        });
-        for &idx in order.iter().take(remaining) {
-            parts[idx] = parts[idx].checked_add(step).ok_or(Error::Overflow)?;
-        }
-    }
-
+    distribute_remainder(
+        &mut parts,
+        &remainders,
+        weights,
+        policy,
+        (total as i128) - allocated,
+    )?;
     Ok(parts)
+}
+
+fn distribute_remainder(
+    parts: &mut [i64],
+    remainders: &[u128],
+    weights: &[i64],
+    policy: ResiduePolicy<'_>,
+    delta: i128,
+) -> Result<()> {
+    let remaining = usize::try_from(delta.unsigned_abs()).map_err(|_| Error::Overflow)?;
+    if remaining == 0 {
+        return Ok(());
+    }
+    let step: i64 = if delta >= 0 { 1 } else { -1 };
+    let mut order: Vec<usize> = (0..weights.len()).collect();
+    order.sort_by(|&a, &b| {
+        remainders[b]
+            .cmp(&remainders[a])
+            .then_with(|| tie_cmp(a, b, weights, policy))
+    });
+    for &idx in order.iter().take(remaining) {
+        parts[idx] = parts[idx].checked_add(step).ok_or(Error::Overflow)?;
+    }
+    Ok(())
 }
 
 /// The share that absorbs the whole rounding residue in [`allocate_half_even`].
@@ -105,7 +136,7 @@ pub fn allocate_half_even(total: i64, weights: &[i64], target: ResidueTarget) ->
         ResidueTarget::LargestWeight => None,
         ResidueTarget::Index(index) => Some(index),
     };
-    let weight_sum = validate_inputs(weights, index)?;
+    let weight_sum = validate_inputs(weights, index, None)?;
 
     let mut parts = Vec::with_capacity(weights.len());
     let mut allocated: i128 = 0;
@@ -134,7 +165,11 @@ fn largest_weight_index(weights: &[i64]) -> usize {
     best
 }
 
-fn validate_inputs(weights: &[i64], residue_index: Option<usize>) -> Result<i128> {
+fn validate_inputs(
+    weights: &[i64],
+    residue_index: Option<usize>,
+    ranks_len: Option<usize>,
+) -> Result<i128> {
     if weights.is_empty() {
         return Err(Error::EmptyInput);
     }
@@ -147,6 +182,14 @@ fn validate_inputs(weights: &[i64], residue_index: Option<usize>) -> Result<i128
         return Err(Error::IndexOutOfBounds {
             index,
             len: weights.len(),
+        });
+    }
+    if let Some(actual) = ranks_len
+        && actual != weights.len()
+    {
+        return Err(Error::LengthMismatch {
+            expected: weights.len(),
+            actual,
         });
     }
     let weight_sum: i128 = weights.iter().map(|&w| w as i128).sum();
@@ -177,7 +220,7 @@ fn initial_quotients(
     Ok((parts, remainders, allocated))
 }
 
-fn tie_cmp(a: usize, b: usize, weights: &[i64], policy: ResiduePolicy) -> Ordering {
+fn tie_cmp(a: usize, b: usize, weights: &[i64], policy: ResiduePolicy<'_>) -> Ordering {
     match policy {
         ResiduePolicy::LargestWeight => weights[b].cmp(&weights[a]).then_with(|| a.cmp(&b)),
         ResiduePolicy::Index(start) => {
@@ -186,6 +229,7 @@ fn tie_cmp(a: usize, b: usize, weights: &[i64], policy: ResiduePolicy) -> Orderi
             let dist_b = (b + len - start) % len;
             dist_a.cmp(&dist_b)
         }
+        ResiduePolicy::Ranked(ranks) => ranks[a].cmp(&ranks[b]).then_with(|| a.cmp(&b)),
     }
 }
 
@@ -202,10 +246,18 @@ mod tests {
     #[case(10, &[1, 1, 1, 1, 1, 1, 1], ResiduePolicy::Index(5), vec![2, 1, 1, 1, 1, 2, 2])]
     #[case(-10, &[1, 1, 1], ResiduePolicy::LargestWeight, vec![-4, -3, -3])]
     #[case(7, &[0, 9, 0], ResiduePolicy::Index(0), vec![0, 7, 0])]
+    #[case(100, &[1, 1, 1], ResiduePolicy::Ranked(&[30, 10, 20]), vec![33, 34, 33])]
+    #[case(5, &[1, 1, 1], ResiduePolicy::Ranked(&[30, 10, 20]), vec![1, 2, 2])]
+    #[case(100, &[1, 1, 1], ResiduePolicy::Ranked(&[5, 5, 5]), vec![34, 33, 33])]
+    #[case(10, &[1, 1, 1, 1], ResiduePolicy::Ranked(&[20, 10, 10, 5]), vec![2, 3, 2, 3])]
+    #[case(10, &[1, 2, 3], ResiduePolicy::Ranked(&[100, 10, 1]), vec![2, 3, 5])]
+    #[case(7, &[1, 2, 2, 1], ResiduePolicy::Ranked(&[0, 30, 10, 0]), vec![1, 2, 3, 1])]
+    #[case(-10, &[1, 1, 1], ResiduePolicy::Ranked(&[30, 10, 20]), vec![-3, -4, -3])]
+    #[case(-5, &[1, 1, 1], ResiduePolicy::Ranked(&[30, 10, 20]), vec![-1, -2, -2])]
     fn splits_with_largest_remainder_and_policy(
         #[case] total: i64,
         #[case] weights: &[i64],
-        #[case] policy: ResiduePolicy,
+        #[case] policy: ResiduePolicy<'_>,
         #[case] expected: Vec<i64>,
     ) {
         assert_eq!(allocate(total, weights, policy), Ok(expected));
@@ -213,12 +265,18 @@ mod tests {
 
     #[rstest]
     #[case(&[], ResiduePolicy::LargestWeight, Error::EmptyInput)]
+    #[case(&[], ResiduePolicy::Ranked(&[1]), Error::EmptyInput)]
     #[case(&[-1, 2], ResiduePolicy::LargestWeight, Error::InvalidWeight { weight: -1 })]
+    #[case(&[-1, 2], ResiduePolicy::Ranked(&[1]), Error::InvalidWeight { weight: -1 })]
     #[case(&[0, 0], ResiduePolicy::LargestWeight, Error::DivisionByZero)]
     #[case(&[1, 1], ResiduePolicy::Index(2), Error::IndexOutOfBounds { index: 2, len: 2 })]
+    #[case(&[1, 1], ResiduePolicy::Ranked(&[1]), Error::LengthMismatch { expected: 2, actual: 1 })]
+    #[case(&[1, 1], ResiduePolicy::Ranked(&[1, 2, 3]), Error::LengthMismatch { expected: 2, actual: 3 })]
+    #[case(&[1, 1], ResiduePolicy::Ranked(&[]), Error::LengthMismatch { expected: 2, actual: 0 })]
+    #[case(&[0, 0], ResiduePolicy::Ranked(&[1]), Error::LengthMismatch { expected: 2, actual: 1 })]
     fn rejects_invalid_inputs(
         #[case] weights: &[i64],
-        #[case] policy: ResiduePolicy,
+        #[case] policy: ResiduePolicy<'_>,
         #[case] expected: Error,
     ) {
         assert_eq!(allocate(10, weights, policy), Err(expected));
