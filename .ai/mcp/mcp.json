@@ -8,24 +8,6 @@
         "--profile",
         "core"
       ]
-    },
-    "dendrite-synapse-kakebo": {
-      "command": "dendrite",
-      "args": [
-        "inter",
-        "serve",
-        "--synapse",
-        "kakebo"
-      ]
-    },
-    "dendrite-synapse-karyo": {
-      "command": "dendrite",
-      "args": [
-        "inter",
-        "serve",
-        "--synapse",
-        "karyo"
-      ]
     }
   }
 }
