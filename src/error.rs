@@ -79,6 +79,21 @@ pub enum Error {
 }
 
 impl Error {
+    /// Formats the rate and basis-point variants.
+    fn fmt_rate(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidRate { value } => {
+                write!(f, "rate must be within 0..=1_000_000, got {value}")
+            }
+            Self::InvalidBps { value } => {
+                write!(f, "basis points must be within 0..=10_000, got {value}")
+            }
+            Self::SumNotWhole { sum } => {
+                write!(f, "basis points must sum to 10_000, got {sum}")
+            }
+            _ => unreachable!("fmt_rate is only called for rate variants"),
+        }
+    }
     /// Formats the allocation and release variants (kept apart to bound `fmt`'s complexity).
     fn fmt_release(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -120,14 +135,8 @@ impl fmt::Display for Error {
             Self::InvalidScale { scale } => {
                 write!(f, "scale must be strictly positive, got {scale}")
             }
-            Self::InvalidRate { value } => {
-                write!(f, "rate must be within 0..=1_000_000, got {value}")
-            }
-            Self::InvalidBps { value } => {
-                write!(f, "basis points must be within 0..=10_000, got {value}")
-            }
-            Self::SumNotWhole { sum } => {
-                write!(f, "basis points must sum to 10_000, got {sum}")
+            Self::InvalidRate { .. } | Self::InvalidBps { .. } | Self::SumNotWhole { .. } => {
+                self.fmt_rate(f)
             }
             Self::InvalidWeight { weight } => {
                 write!(f, "allocation weight must be non-negative, got {weight}")
