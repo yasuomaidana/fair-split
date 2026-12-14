@@ -23,6 +23,16 @@ pub enum Error {
         /// The rejected rate value.
         value: i32,
     },
+    /// Basis points fell outside `0..=10_000`.
+    InvalidBps {
+        /// The rejected basis-points value.
+        value: u32,
+    },
+    /// Basis-points slice did not sum to `10_000`.
+    SumNotWhole {
+        /// Actual accumulated sum of the basis-points values.
+        sum: u128,
+    },
     /// An allocation weight was negative.
     InvalidWeight {
         /// The rejected weight value.
@@ -69,6 +79,21 @@ pub enum Error {
 }
 
 impl Error {
+    /// Formats the rate and basis-point variants.
+    fn fmt_rate(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidRate { value } => {
+                write!(f, "rate must be within 0..=1_000_000, got {value}")
+            }
+            Self::InvalidBps { value } => {
+                write!(f, "basis points must be within 0..=10_000, got {value}")
+            }
+            Self::SumNotWhole { sum } => {
+                write!(f, "basis points must sum to 10_000, got {sum}")
+            }
+            _ => unreachable!("fmt_rate is only called for rate variants"),
+        }
+    }
     /// Formats the allocation and release variants (kept apart to bound `fmt`'s complexity).
     fn fmt_release(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -110,8 +135,8 @@ impl fmt::Display for Error {
             Self::InvalidScale { scale } => {
                 write!(f, "scale must be strictly positive, got {scale}")
             }
-            Self::InvalidRate { value } => {
-                write!(f, "rate must be within 0..=1_000_000, got {value}")
+            Self::InvalidRate { .. } | Self::InvalidBps { .. } | Self::SumNotWhole { .. } => {
+                self.fmt_rate(f)
             }
             Self::InvalidWeight { weight } => {
                 write!(f, "allocation weight must be non-negative, got {weight}")
@@ -140,6 +165,8 @@ mod tests {
     #[case(Error::DivisionByZero, "division by zero")]
     #[case(Error::InvalidScale { scale: 0 }, "scale must be strictly positive, got 0")]
     #[case(Error::InvalidRate { value: -1 }, "rate must be within 0..=1_000_000, got -1")]
+    #[case(Error::InvalidBps { value: 10_001 }, "basis points must be within 0..=10_000, got 10001")]
+    #[case(Error::SumNotWhole { sum: 9_999 }, "basis points must sum to 10_000, got 9999")]
     #[case(Error::InvalidWeight { weight: -2 }, "allocation weight must be non-negative, got -2")]
     #[case(Error::EmptyInput, "input sequence must not be empty")]
     #[case(Error::IndexOutOfBounds { index: 3, len: 2 }, "index 3 out of bounds for length 2")]

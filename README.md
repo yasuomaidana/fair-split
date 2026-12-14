@@ -9,6 +9,7 @@ A small, dependency-light Rust crate for exact scaled-integer arithmetic, half-e
 - **Configurable scale**: compile-time `Scaled<const SCALE: i64>` values and runtime `Scale` factors (`rescale`, `scaled_mul`, `scaled_div`, `mul_ratio`).
 - **Half-even rounding**: `round_half_even` divides `i128` numerators by `i128` denominators with round-half-to-even tie-breaking.
 - **Rates in parts per ten thousand**: `Rate` (`0..=1_000_000`, where `10_000` equals `1.0`) and `apply_rate`.
+- **Basis points and parts per million**: `Bps` (`0..=10_000`), `Ppm` (parts per million, unbounded `u32`), `apply_floor`, `apply_half_even`, and `check_sum_to_whole`.
 - **Largest-remainder allocation**: `allocate` splits a total proportionally across non-negative weights so that the resulting parts always sum exactly to the total, with a configurable `ResiduePolicy` (`LargestWeight`, `Index`, or `Ranked`).
 - **Half-even allocation with one residue share**: `allocate_half_even` rounds each part half-even and gives the whole rounding residue to one share chosen by `ResidueTarget` (`LargestWeight` or `Index`).
 - **Cumulative proportional release**: `proportional_release` releases a total across non-negative increments against a base, matching `round_half_even(total * prefix_sum, base)` at every step and conserving the total exactly upon completion.
@@ -59,6 +60,27 @@ fn main() -> fair_split::Result<()> {
     let rate = Rate::new(150)?;
     assert_eq!(rate.apply(1_000_000)?, 15_000);
     assert_eq!(apply_rate(3, 5_000)?, 2); // 1.5 -> 2 (even)
+    Ok(())
+}
+```
+
+### Basis Points and Parts per Million
+
+```rust
+use fair_split::{Bps, Ppm, check_sum_to_whole};
+
+fn main() -> fair_split::Result<()> {
+    let bps = Bps::new(5_000)?;
+    assert_eq!(bps.apply_floor(3)?, 1);
+    assert_eq!(bps.apply_half_even(3)?, 2);
+
+    let weights = [Bps::new(4_000)?, Bps::new(6_000)?];
+    check_sum_to_whole(&weights)?;
+
+    // Ppm supports finer precision and rates above 1.0x
+    let ppm = Ppm::new(106_667);
+    assert_eq!(ppm.apply_half_even(1_000_000)?, 106_667);
+    assert_eq!(Ppm::new(2_000_000).apply_floor(500)?, 1_000);
     Ok(())
 }
 ```

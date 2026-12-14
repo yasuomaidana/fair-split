@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use fair_split::{
-    ResiduePolicy, ResidueTarget, allocate, allocate_half_even, check_zero_sum, netting,
-    proportional_release, round_half_even,
+    BPS_SCALE, Bps, Error, Ppm, ResiduePolicy, ResidueTarget, Result, allocate, allocate_half_even,
+    check_zero_sum, netting, proportional_release, round_half_even,
 };
 use proptest::prelude::*;
 
@@ -45,7 +45,7 @@ fn assert_allocation_invariants(
     total: i64,
     weights: &[i64],
     parts: &[i64],
-) -> Result<(), TestCaseError> {
+) -> std::result::Result<(), TestCaseError> {
     let weight_sum: i128 = weights.iter().map(|&w| w as i128).sum();
     prop_assert_eq!(parts.len(), weights.len());
 
@@ -91,6 +91,17 @@ fn release_case() -> impl Strategy<Value = (i64, i64, Vec<i64>, bool)> {
             let base = if complete { sum } else { sum + slack };
             (total, base, increments, complete)
         })
+}
+
+fn check_floor_and_half_even(
+    floor_res: Result<i64>,
+    half_res: Result<i64>,
+) -> std::result::Result<(), TestCaseError> {
+    let floored = floor_res.map_err(|e| TestCaseError::fail(e.to_string()))?;
+    let half_even = half_res.map_err(|e| TestCaseError::fail(e.to_string()))?;
+    prop_assert!(floored <= half_even);
+    prop_assert!(i128::from(half_even) <= i128::from(floored) + 1);
+    Ok(())
 }
 
 proptest! {
@@ -239,12 +250,45 @@ proptest! {
             prop_assert_eq!(cum_rel, total as i128);
         }
     }
+
+    #[test]
+    fn bps_floor_and_half_even_bounds(
+        amount in 0_i64..=i64::MAX,
+        raw_bps in 0_u32..=BPS_SCALE,
+    ) {
+        let bps = Bps::new(raw_bps).map_err(|e| TestCaseError::fail(e.to_string()))?;
+        check_floor_and_half_even(bps.apply_floor(amount), bps.apply_half_even(amount))?;
+    }
+
+    #[test]
+    fn ppm_floor_and_half_even_bounds(
+        amount in 0_i64..=1_000_000_000_i64,
+        raw_ppm in 0_u32..=10_000_000_u32,
+    ) {
+        let ppm = Ppm::new(raw_ppm);
+        check_floor_and_half_even(ppm.apply_floor(amount), ppm.apply_half_even(amount))?;
+    }
+
+    #[test]
+    fn ppm_extreme_inputs_return_overflow_without_panicking(
+        amount in any::<i64>(),
+        raw_ppm in any::<u32>(),
+    ) {
+        let ppm = Ppm::new(raw_ppm);
+        let floor_res: Result<i64> = ppm.apply_floor(amount);
+        let half_res: Result<i64> = ppm.apply_half_even(amount);
+        prop_assert!(matches!(floor_res, Ok(_) | Err(Error::Overflow)));
+        prop_assert!(matches!(half_res, Ok(_) | Err(Error::Overflow)));
+        if amount >= 0 && floor_res.is_ok() && half_res.is_ok() {
+            check_floor_and_half_even(floor_res, half_res)?;
+        }
+    }
 }
 
 #[cfg(feature = "serde")]
 #[test]
 fn serde_roundtrip_and_validation() {
-    use fair_split::{Error, Rate, Scale, Scaled, netting::Transfer};
+    use fair_split::{Rate, Scale, Scaled, netting::Transfer};
 
     let scale = Scale::TEN_THOUSAND;
     let json = serde_json::to_string(&scale);
@@ -284,5 +328,37 @@ fn serde_roundtrip_and_validation() {
         if let Ok(encoded) = serde_json::to_string(&err) {
             assert_eq!(serde_json::from_str::<Error>(&encoded).ok(), Some(err));
         }
+    }
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn serde_bps_and_ppm_roundtrip_and_validation() {
+    let bps = Bps::new(150);
+    assert_eq!(
+        bps.ok()
+            .and_then(|b| serde_json::to_string(&b).ok())
+            .as_deref(),
+        Some("150")
+    );
+    assert_eq!(serde_json::from_str::<Bps>("150").ok(), bps.ok());
+    assert!(serde_json::from_str::<Bps>("10001").is_err());
+    assert!(serde_json::from_str::<Bps>("-1").is_err());
+
+    let ppm = Ppm::new(2_000_000);
+    assert_eq!(serde_json::to_string(&ppm).as_deref().ok(), Some("2000000"));
+    assert_eq!(serde_json::from_str::<Ppm>("2000000").ok(), Some(ppm));
+
+    for variant in [
+        Error::InvalidBps { value: 10_001 },
+        Error::SumNotWhole { sum: 9_999 },
+    ] {
+        let encoded = serde_json::to_string(&variant).ok();
+        assert_eq!(
+            encoded
+                .as_deref()
+                .and_then(|s| serde_json::from_str::<Error>(s).ok()),
+            Some(variant)
+        );
     }
 }
