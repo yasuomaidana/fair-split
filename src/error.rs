@@ -68,6 +68,40 @@ pub enum Error {
     },
 }
 
+impl Error {
+    /// Formats the allocation and release variants (kept apart to bound `fmt`'s complexity).
+    fn fmt_release(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidBase { base } => {
+                write!(f, "base must be strictly positive, got {base}")
+            }
+            Self::InvalidIncrement { increment } => {
+                write!(f, "increment must be non-negative, got {increment}")
+            }
+            Self::IncrementsExceedBase { sum, base } => {
+                write!(f, "increments sum {sum} exceeds base {base}")
+            }
+            _ => unreachable!("fmt_release is only called for release variants"),
+        }
+    }
+
+    /// Formats the sequence-shape and conservation variants.
+    fn fmt_shape(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::IndexOutOfBounds { index, len } => {
+                write!(f, "index {index} out of bounds for length {len}")
+            }
+            Self::NonZeroSum { sum } => {
+                write!(f, "conservation check failed: expected sum 0, got {sum}")
+            }
+            Self::LengthMismatch { expected, actual } => {
+                write!(f, "length mismatch: expected {expected}, got {actual}")
+            }
+            _ => unreachable!("fmt_shape is only called for shape variants"),
+        }
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -83,24 +117,12 @@ impl fmt::Display for Error {
                 write!(f, "allocation weight must be non-negative, got {weight}")
             }
             Self::EmptyInput => write!(f, "input sequence must not be empty"),
-            Self::IndexOutOfBounds { index, len } => {
-                write!(f, "index {index} out of bounds for length {len}")
-            }
-            Self::NonZeroSum { sum } => {
-                write!(f, "conservation check failed: expected sum 0, got {sum}")
-            }
-            Self::LengthMismatch { expected, actual } => {
-                write!(f, "length mismatch: expected {expected}, got {actual}")
-            }
-            Self::InvalidBase { base } => {
-                write!(f, "base must be strictly positive, got {base}")
-            }
-            Self::InvalidIncrement { increment } => {
-                write!(f, "increment must be non-negative, got {increment}")
-            }
-            Self::IncrementsExceedBase { sum, base } => {
-                write!(f, "increments sum {sum} exceeds base {base}")
-            }
+            Self::IndexOutOfBounds { .. }
+            | Self::NonZeroSum { .. }
+            | Self::LengthMismatch { .. } => self.fmt_shape(f),
+            Self::InvalidBase { .. }
+            | Self::InvalidIncrement { .. }
+            | Self::IncrementsExceedBase { .. } => self.fmt_release(f),
         }
     }
 }
