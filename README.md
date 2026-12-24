@@ -20,10 +20,10 @@ A small, dependency-light Rust crate for exact scaled-integer arithmetic, half-e
 
 ```toml
 [dependencies]
-fair-split = "0.1"
+fair-split = "0.2"
 
 # Optional serde support:
-# fair-split = { version = "0.1", features = ["serde"] }
+# fair-split = { version = "0.2", features = ["serde"] }
 ```
 
 ## Examples
