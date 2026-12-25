@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+Breaking for 0.x: `Error` and `ResiduePolicy` gained variants and `ResiduePolicy` gained a lifetime, so downstream exhaustive `match` expressions and struct fields naming `ResiduePolicy` need updates (details under Changed).
+
 ### Added
 - `ResiduePolicy::Ranked(&[u32])`: break remainder ties by ascending caller-supplied rank, then lowest index.
 - `Error::LengthMismatch`, returned when the rank slice length differs from the weight count.
