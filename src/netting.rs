@@ -1,4 +1,4 @@
-//! Minimum-transfer balance netting for zero-sum party balances.
+//! Pairwise netting of zero-sum party balances in at most `n - 1` transfers.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
@@ -17,12 +17,15 @@ pub struct Transfer<P> {
     pub value: i64,
 }
 
-/// Computes a minimal set of pairwise [`Transfer`]s that settles zero-sum signed `balances`.
+/// Computes pairwise [`Transfer`]s that settle zero-sum signed `balances`, at most `n - 1` for
+/// `n` non-zero parties.
 ///
 /// Duplicate party keys are summed before settlement. Positive balances represent net
 /// creditors (to be paid) and negative balances represent net debtors (who pay). Uses
-/// deterministic greedy largest-creditor/largest-debtor matching, guaranteeing at most
-/// `n - 1` transfers for `n` non-zero parties.
+/// deterministic greedy largest-creditor/largest-debtor matching.
+///
+/// The number of transfers is bounded, but it is not always the smallest possible: when some of
+/// the parties net to zero among themselves, settling each such group on its own can take fewer.
 ///
 /// # Errors
 ///
@@ -149,6 +152,13 @@ mod tests {
                 value: 50,
             }])
         );
+    }
+
+    #[test]
+    fn stays_within_the_bound_but_can_exceed_the_minimum() {
+        // `{a, c, d}` and `{b, e}` net to zero on their own, so 3 transfers would be enough.
+        let transfers = settle([("a", 4), ("b", 3), ("c", -2), ("d", -2), ("e", -3)]);
+        assert_eq!(transfers.map(|t| t.len()), Ok(4));
     }
 
     #[test]

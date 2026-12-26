@@ -1,6 +1,6 @@
 # fair-split
 
-A small, dependency-light Rust crate for exact scaled-integer arithmetic, half-even (banker's) rounding, largest-remainder proportional allocation, zero-sum conservation checks, and minimal pairwise balance netting.
+A small, dependency-light Rust crate for exact scaled-integer arithmetic, half-even (banker's) rounding, largest-remainder proportional allocation, zero-sum conservation checks, and pairwise balance netting.
 
 ## Features
 
@@ -14,7 +14,7 @@ A small, dependency-light Rust crate for exact scaled-integer arithmetic, half-e
 - **Half-even allocation with one residue share**: `allocate_half_even` rounds each part half-even and gives the whole rounding residue to one share chosen by `ResidueTarget` (`LargestWeight` or `Index`).
 - **Cumulative proportional release**: `proportional_release` releases a total across non-negative increments against a base, matching `round_half_even(total * prefix_sum, base)` at every step and conserving the total exactly upon completion.
 - **Conservation checks**: `check_zero_sum` verifies signed sequences sum to zero in `i128` precision.
-- **Pairwise balance netting**: `netting::settle` and `netting::settle_refs` compute a minimal set of directed `Transfer<P>` values over any `P: Ord + Clone` key type.
+- **Pairwise balance netting**: `netting::settle` and `netting::settle_refs` settle zero-sum balances with at most `n - 1` directed `Transfer<P>` values for `n` non-zero parties (not always the fewest possible), over any `P: Ord + Clone` key type.
 
 ## Installation
 
