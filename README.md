@@ -13,6 +13,7 @@ A small, dependency-light Rust crate for exact scaled-integer arithmetic, half-e
 - **Largest-remainder allocation**: `allocate` splits a total proportionally across non-negative weights so that the resulting parts always sum exactly to the total, with a configurable `ResiduePolicy` (`LargestWeight`, `Index`, or `Ranked`).
 - **Half-even allocation with one residue share**: `allocate_half_even` rounds each part half-even and gives the whole rounding residue to one share chosen by `ResidueTarget` (`LargestWeight` or `Index`).
 - **Cumulative proportional release**: `proportional_release` releases a total across non-negative increments against a base, matching `round_half_even(total * prefix_sum, base)` at every step and conserving the total exactly upon completion.
+- **Constant amount that clears a growing balance**: `smallest_clearing_amount` returns the smallest whole amount that brings a balance to zero or below in a given number of steps, exact for half-even growth at every step.
 - **Conservation checks**: `check_zero_sum` verifies signed sequences sum to zero in `i128` precision.
 - **Pairwise balance netting**: `netting::settle` and `netting::settle_refs` compute a minimal set of directed `Transfer<P>` values over any `P: Ord + Clone` key type.
 
@@ -126,6 +127,18 @@ fn main() -> fair_split::Result<()> {
     assert_eq!(proportional_release(1600, 11600, &[5800, 5800])?, vec![800, 800]);
     assert_eq!(proportional_release(1600, 11600, &[1, 11599])?, vec![0, 1600]);
     assert_eq!(proportional_release(10, 4, &[1, 1])?, vec![2, 3]);
+    Ok(())
+}
+```
+
+### Constant Amount That Clears a Growing Balance
+
+```rust
+use fair_split::{Scale, smallest_clearing_amount};
+
+fn main() -> fair_split::Result<()> {
+    // Grows by 1 % per step, then loses 340: 1000 -> 670 -> 337 -> 0.
+    assert_eq!(smallest_clearing_amount(1_000, 1, Scale::CENTI, 3)?, 340);
     Ok(())
 }
 ```
