@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-This document specifies three small additions for callers that split integer amounts under their own rules: a tie-break order supplied by the caller, basis-point helpers, and proportional release of a total across partial events. No tickets exist for these yet; this is the requirement and its acceptance criteria.
+This document specifies small additions for callers that split integer amounts under their own rules: a tie-break order supplied by the caller, basis-point helpers, proportional release of a total across partial events, half-even allocation with one residue share, and the constant amount that clears a growing balance. Each one states the requirement, its acceptance criteria and whether it is implemented.
 
 ## 2. Assessment of the Current Implementation
 
@@ -18,6 +18,7 @@ This document specifies three small additions for callers that split integer amo
 | `ALLOC-2` | medium | `Bps` newtype (0–10 000) and `Ppm` newtype (parts per million) with `apply_floor`, `apply_half_even`, and `check_sum_to_whole(&[Bps])`. **Implemented:** `Bps`, `Ppm`, and `check_sum_to_whole` (`src/rate.rs`) |
 | `ALLOC-3` | medium | Cumulative proportional release of a total across partial increments. **Implemented:** `proportional_release(total, base, increments) -> Result<Vec<i64>>` |
 | `ALLOC-4` | high | Half-even allocation with the whole residue on one share. **Implemented:** `allocate_half_even(total, weights, ResidueTarget) -> Result<Vec<i64>>` |
+| `ALLOC-5` | medium | Smallest constant amount that clears a growing balance in a given number of steps. **Implemented:** `smallest_clearing_amount(balance, ratio, ratio_scale, steps) -> Result<i64>` |
 
 ## 4. Specifications
 
@@ -74,6 +75,22 @@ This document specifies three small additions for callers that split integer amo
 - `allocate` and `ResiduePolicy` are unchanged, and their results for the same inputs are unchanged.
 
 **Tests:** unit cases side by side with `allocate` on the same inputs (`100` over three equal shares, `5` over three equal shares, `10` over four equal shares, `10` over `[1, 3, 3]`, negative totals, zero weights); a property test that parts sum to the total and every non-target share is within half a unit of its exact amount; error cases; `i64::MAX` and `i64::MIN` totals.
+
+### ALLOC-5: Smallest constant amount that clears a growing balance
+
+**Status:** implemented as `smallest_clearing_amount(balance, ratio, ratio_scale, steps)` (`src/clearing.rs`).
+
+**Request:** Each step replaces `balance` by `balance + round_half_even(balance * ratio, ratio_scale) - amount`. Return the smallest non-negative whole `amount` for which the balance is zero or below after `steps` steps. A closed formula gives a fractional amount, and rounding it is not exact because every step rounds too: for `1000` at 1 % over 3 steps the formula gives 340.02, while `340` already clears.
+
+**Acceptance criteria:**
+- The result clears the balance, every larger amount does too, and one unit less does not.
+- A balance of zero or below gives `0`; `ratio == 0` gives `balance / steps` rounded up.
+- `steps == 0` with a positive balance returns `Error::DivisionByZero`; a negative ratio returns `Error::InvalidIncrement`; a result above `i64::MAX` returns `Error::Overflow`. An intermediate value above `i64::MAX` is not an error when the result fits.
+- Existing functions and error variants are unchanged; nothing panics.
+
+**Tests:** property tests against a step-by-step simulation; unit cases for each edge above and at the `i64` limits.
+
+**Out of scope:** the list of intermediate balances, the overshoot of the last step, and ratios that change between steps.
 
 ## 5. Considered and Not Needed
 

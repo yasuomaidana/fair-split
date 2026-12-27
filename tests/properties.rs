@@ -3,8 +3,9 @@
 use std::collections::BTreeMap;
 
 use fair_split::{
-    BPS_SCALE, Bps, Error, Ppm, ResiduePolicy, ResidueTarget, Result, allocate, allocate_half_even,
-    check_zero_sum, netting, proportional_release, round_half_even,
+    BPS_SCALE, Bps, Error, Ppm, ResiduePolicy, ResidueTarget, Result, Scale, allocate,
+    allocate_half_even, check_zero_sum, netting, proportional_release, round_half_even,
+    smallest_clearing_amount,
 };
 use proptest::prelude::*;
 
@@ -91,6 +92,28 @@ fn release_case() -> impl Strategy<Value = (i64, i64, Vec<i64>, bool)> {
             let base = if complete { sum } else { sum + slack };
             (total, base, increments, complete)
         })
+}
+
+fn clearing_case() -> impl Strategy<Value = (i64, i64, i64, u32)> {
+    let balance = prop_oneof![
+        1_i64..=5_000,
+        1_i64..=1_000_000_000_000,
+        1_i64..=i64::MAX / 4
+    ];
+    (balance, 0_i64..=2_000, 1_000_i64..=10_000, 1_u32..=120)
+}
+
+/// The definition of clearing, step by step, without the early exit of the library.
+fn balance_after(balance: i64, ratio: i64, scale: i64, steps: u32, amount: i64) -> Result<i128> {
+    let mut current = i128::from(balance);
+    for _ in 0..steps {
+        if current <= 0 {
+            break;
+        }
+        let growth = round_half_even(current * i128::from(ratio), i128::from(scale))?;
+        current += i128::from(growth) - i128::from(amount);
+    }
+    Ok(current)
 }
 
 fn check_floor_and_half_even(
@@ -249,6 +272,33 @@ proptest! {
         if complete {
             prop_assert_eq!(cum_rel, total as i128);
         }
+    }
+
+    #[test]
+    fn clearing_amount_is_the_smallest_that_clears(
+        (balance, ratio, scale, steps) in clearing_case(),
+        extra in 0_i64..=1_000_000,
+    ) {
+        let amount = Scale::new(scale)
+            .and_then(|s| smallest_clearing_amount(balance, ratio, s, steps))
+            .map_err(|e| TestCaseError::fail(e.to_string()))?;
+
+        let larger = balance_after(balance, ratio, scale, steps, amount + extra);
+        prop_assert!(larger.is_ok_and(|left| left <= 0));
+        // One unit less leaves a balance, or grows it out of range.
+        let smaller = balance_after(balance, ratio, scale, steps, amount - 1);
+        prop_assert!(smaller.is_ok_and(|left| left > 0) || matches!(smaller, Err(Error::Overflow)));
+    }
+
+    #[test]
+    fn clearing_amount_without_growth_is_the_quotient_rounded_up(
+        balance in 1_i64..=i64::MAX,
+        steps in 1_u32..=1_000,
+    ) {
+        let expected = i128::from(balance).div_euclid(i128::from(steps))
+            + i128::from(balance % i64::from(steps) != 0);
+        let amount = smallest_clearing_amount(balance, 0, Scale::UNITY, steps);
+        prop_assert_eq!(amount.map(i128::from), Ok(expected));
     }
 
     #[test]
