@@ -54,6 +54,7 @@
 )]
 
 pub mod allocate;
+pub mod clearing;
 pub mod conserve;
 pub mod error;
 pub mod netting;
@@ -63,6 +64,7 @@ pub mod round;
 pub mod scale;
 
 pub use allocate::{ResiduePolicy, ResidueTarget, allocate, allocate_half_even};
+pub use clearing::smallest_clearing_amount;
 pub use conserve::check_zero_sum;
 pub use error::{Error, Result};
 pub use rate::{

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `smallest_clearing_amount(balance, ratio, ratio_scale, steps)`: the smallest whole amount that brings a balance to zero or below in `steps` steps, when each step adds `round_half_even(balance * ratio, ratio_scale)` and subtracts the amount. It reuses the existing `Error` variants.
+
 ## [0.2.0] - 2026-12-24
 
 Breaking for 0.x: `Error` and `ResiduePolicy` gained variants and `ResiduePolicy` gained a lifetime, so downstream exhaustive `match` expressions and struct fields naming `ResiduePolicy` need updates (details under Changed).

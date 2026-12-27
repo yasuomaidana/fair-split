@@ -11,7 +11,7 @@ pub type Result<T> = core::result::Result<T, Error>;
 pub enum Error {
     /// Intermediate or final value exceeded the representable `i64` or `i128` range.
     Overflow,
-    /// Divisor or total weight was zero.
+    /// Divisor, total weight or number of steps was zero.
     DivisionByZero,
     /// Scale factor must be strictly positive.
     InvalidScale {
@@ -64,9 +64,9 @@ pub enum Error {
         /// The rejected base amount.
         base: i64,
     },
-    /// Proportional release increment must be non-negative.
+    /// Proportional release increment or per-step growth ratio must be non-negative.
     InvalidIncrement {
-        /// The rejected increment amount.
+        /// The rejected increment or ratio.
         increment: i64,
     },
     /// Sum of proportional release increments exceeded the base amount.
