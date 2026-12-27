@@ -20,7 +20,7 @@
 | `release` | Cumulative proportional release of a total across partial increments | `proportional_release` |
 | `clearing` | Smallest constant amount that clears a growing balance in a given number of steps | `smallest_clearing_amount` |
 | `conserve` | Checked zero-sum conservation verification | `check_zero_sum` |
-| `netting` | Minimal pairwise transfers settling zero-sum balances | `Transfer<P>`, `settle`, `settle_refs` |
+| `netting` | Pairwise transfers settling zero-sum balances, at most `n - 1` | `Transfer<P>`, `settle`, `settle_refs` |
 | `error` | Mathematical error enum and `Result<T>` alias | `Error`, `Result` |
 
 ## Rounding & Allocation Guarantees
@@ -31,7 +31,7 @@
 - **Half-Even Allocation with One Residue Share:** For `allocate_half_even(total, weights, target)` with `W = ∑ weights > 0`, the returned parts satisfy `∑ parts == total`; every share except the target equals `round_half_even(total * weight_i / W)`, so `|part_i - total * weight_i / W| <= 1/2`; the target absorbs the whole residue. The rule differs from `allocate`: `5` over `[1, 1, 1]` with the residue on index `0` is `[1, 2, 2]` here and `[2, 2, 1]` from `allocate` with `ResiduePolicy::Index(0)`.
 - **Constant Clearing Amount:** For `smallest_clearing_amount(balance, ratio, ratio_scale, steps)` with `ratio >= 0`, repeating `balance + round_half_even(balance * ratio, ratio_scale) - amount` reaches zero or below within `steps` steps; every larger amount does too, and `amount - 1` does not.
 - **Cumulative Proportional Release:** For `proportional_release(total, base, increments)` with `base > 0`, `increments >= 0`, and `∑ increments <= base`, the cumulative release after prefix sum `s` equals `round_half_even(total * s, base)`, is monotone, never exceeds `|total|`, and sums to `total` exactly when `∑ increments == base`.
-- **Balance Conservation in Netting:** For zero-sum signed balances across `n` non-zero parties, `netting::settle` produces at most `n - 1` strictly positive transfers (`from != to`) whose application reduces every party's net balance to `0`.
+- **Balance Conservation in Netting:** For zero-sum signed balances across `n` non-zero parties, `netting::settle` produces at most `n - 1` strictly positive transfers (`from != to`) whose application reduces every party's net balance to `0`. The greedy matching does not guarantee the smallest possible number: `[4, 3, -2, -2, -3]` takes 4 transfers, although 3 are enough.
 
 ## Further Reading
 
